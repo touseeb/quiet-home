@@ -1,0 +1,23 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.SET_WALLPAPER" />
+    <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" />
+    <queries>
+        <intent><action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" /></intent>
+    </queries>
+    <application android:icon="@mipmap/quiet_icon" android:roundIcon="@mipmap/quiet_icon" android:label="Quiet Home" android:theme="@style/QuietTheme"
+        android:allowBackup="false" android:supportsRtl="true">
+        <activity android:name=".HomeActivity" android:exported="true" android:launchMode="singleTask">
+            <intent-filter><action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.HOME" />
+                <category android:name="android.intent.category.DEFAULT" /></intent-filter>
+        </activity>
+        <activity android:name=".AppearanceActivity" android:exported="false" />
+        <activity android:name=".RecoveryActivity" android:exported="false" />
+        <activity android:name=".NotificationCenterActivity" android:exported="false" />
+        <activity android:name=".SettingsActivity" android:label="Quiet Home" android:exported="true">
+            <intent-filter><action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity>
+    </application>
+</manifest>
