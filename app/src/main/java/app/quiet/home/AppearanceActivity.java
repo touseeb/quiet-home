@@ -49,6 +49,7 @@ public class AppearanceActivity extends QuietActivity {
                     .putInt("rowHeight",rows).putInt("iconSize",icons).putFloat("fontScale",scale)
                     .putBoolean("mediumWeight",medium).putBoolean("reduceMotion",motion)
                     .putBoolean("lightTheme",light).putLong("appearanceRevision",r).commit();
+                if(BackupStore.wallpaperChanged(this)){android.content.Context app=getApplicationContext();new Thread(()->PlainWallpaper.apply(app)).start();}
                 finish();
             }).show());
     }
@@ -92,6 +93,6 @@ public class AppearanceActivity extends QuietActivity {
     }
     private void item(String name,String value,Runnable action){
         TextView t=label(name+"  ·  "+value,18,TEXT);t.setOnClickListener(v->action.run());
-        content.addView(t,-1,dp(52));rule(content);
+        t.setPadding(0,dp(8),0,dp(8));content.addView(t,-1,dp(52));rule(content);
     }
 }

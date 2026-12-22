@@ -68,6 +68,8 @@ final class BackupStore {
             return edit.commit();
         }catch(Exception e){return false;}
     }
+    static String wallpaperDay(Context c){return meta(c).getString("wallpaperDay","");}
+    static void wallpaperDay(Context c,String day){meta(c).edit().putString("wallpaperDay",day).commit();}
     static boolean wallpaperChanged(Context c){return meta(c).getBoolean("wallpaperChanged",false);}
     static void wallpaperChanged(Context c,boolean value){meta(c).edit().putBoolean("wallpaperChanged",value).commit();}
 }

@@ -1,21 +1,22 @@
-# Emulator check
+# Quiet Home test report
 
-Touseeb guided the manual emulator review and chose the scenarios to check. The current source was built and exercised on an Android emulator; the physical Galaxy A34 has not been tested.
+22 December 2026, Android emulator at the Galaxy A34's screen size and text settings. Not tested on the A34 or on One UI.
 
-## Checked
+## Passed
+- Swipe down opens the panel over other apps and in full-screen apps (flicks of 60 to 400 ms).
+- Back, back gesture, swipe up, Home and an incoming call close it. A tap or sideways swipe on the edge does nothing.
+- Removed while locked, back after unlocking (4 times).
+- Swipe to dismiss, Show/Hide, Clear all, Flashlight, link to Android's panel.
+- A distracting notification pauses first; Continue opens it. Login codes show.
+- Plain background applied, redrawn on a new day, and the chosen picture restored.
+- App list follows the finger; Home and swipe down return to the overview.
+- Sideways screen; panel from Home with swipe access off. No crashes.
 
-- Home screen, installed-app list, and app search
-- Date countdown and removal of the temporary test date
-- Pause prompts for all non-important apps and selected-only mode
-- Important-app bypass
-- Appearance changes, shortcut assignment, and restoration from the settings snapshot
-- Usage Access and the displayed screen-time summary
-- Quiet Home's notification page and links to Android notification, Internet, and Bluetooth settings
-- Wallpaper preview and image picker
+## Known limits
+- After letting go in the app switcher, the emulator shows a system grey instead of the plain background.
+- Taps on the very top strip of full-screen apps do not reach the app.
+- Pop-up alerts, app cards, lock clock, volume and power menus stay the phone's own.
 
-## Findings
-
-- The settings activity can be difficult to reopen after Quiet Home becomes the default launcher.
-- Android still owns system Recents, the notification shade, and quick settings.
-- Progress dots update on redraw. The app does not yet schedule a refresh at midnight.
-- The wallpaper apply action requires a user-selected original image; the flow was not used to change the emulator wallpaper during this check.
+## Not checked
+- Samsung: swipe capture, dot position on its lock screen, setup page names.
+- Bluetooth, Internet and Do not disturb buttons, Skip in the picture dialog, light palette, TalkBack.

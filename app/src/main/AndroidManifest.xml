@@ -1,9 +1,15 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.SET_WALLPAPER" />
     <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" />
+    <!-- Only tells whether the phone is on Wi-Fi or mobile data. There is no INTERNET permission. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Android 15 gives this to the home app, so login codes are readable in the panel. -->
+    <uses-permission android:name="android.permission.RECEIVE_SENSITIVE_NOTIFICATIONS" />
     <queries>
         <intent><action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" /></intent>
+        <intent><action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.HOME" /></intent>
     </queries>
     <application android:icon="@mipmap/quiet_icon" android:roundIcon="@mipmap/quiet_icon" android:label="Quiet Home" android:theme="@style/QuietTheme"
         android:allowBackup="false" android:supportsRtl="true">
@@ -14,10 +20,19 @@
         </activity>
         <activity android:name=".AppearanceActivity" android:exported="false" />
         <activity android:name=".RecoveryActivity" android:exported="false" />
-        <activity android:name=".NotificationCenterActivity" android:exported="false" />
-        <activity android:name=".SettingsActivity" android:label="Quiet Home" android:exported="true">
+        <!-- Own task: opened from a notification, "Go back" returns to the app you were in. -->
+        <activity android:name=".PauseActivity" android:taskAffinity=".pause" android:excludeFromRecents="true" android:exported="false" android:launchMode="singleTop" />
+        <!-- Own task: sharing HomeActivity's affinity made the app icon bring the home screen forward. -->
+        <activity android:name=".SettingsActivity" android:taskAffinity=".settings" android:label="Quiet Home" android:exported="true">
             <intent-filter><action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" /></intent-filter>
         </activity>
+        <service android:name=".PanelService" android:exported="true" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter><action android:name="android.accessibilityservice.AccessibilityService" /></intent-filter>
+            <meta-data android:name="android.accessibilityservice" android:resource="@xml/panel_service" />
+        </service>
+        <service android:name=".NoticeService" android:exported="true" android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter><action android:name="android.service.notification.NotificationListenerService" /></intent-filter>
+        </service>
     </application>
 </manifest>

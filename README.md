@@ -1,49 +1,101 @@
 # Quiet Home
 
-A minimalist Android launcher prototype designed to make the home screen calmer and reduce habitual phone checking.
+A plain, text-only home screen for Android that makes the phone less tempting. It replaces the home screen, the app list and the notification panel with one calm design: no icon grid, no badges, no colour.
 
-![Quiet Home home screen](docs/images/home.png)
+**Developed with [Claude](https://claude.com/claude-code).** Touseeb had the idea, sketched it, chose the features and reviewed each version. Claude wrote and tested the code. See [How it was made](#how-it-was-made).
 
-## How it was made
+| Home | Apps | Pause | Panel |
+|---|---|---|---|
+| ![Home screen with the year as dots and days left](docs/images/home.png) | ![Text list of apps](docs/images/apps.png) | ![Pause page asking What did you plan to do?](docs/images/pause.png) | ![Quiet Home's notification panel](docs/images/panel.png) |
 
-Quiet Home was built through a vibe-coding workflow with AI-assisted implementation. **Touseeb led the product direction, sketched the interface, chose the features, and guided the design revisions and emulator checks.** The app grew through that hands-on feedback cycle.
+| Lock screen | App switcher | Set up |
+|---|---|---|
+| ![Lock screen with year dots under the clock](docs/images/lock.png) | ![App switcher on a plain background](docs/images/switcher.png) | ![Setup page with on and off states](docs/images/setup.png) |
 
-## Features
+Screenshots are from an emulator with made-up messages.
 
-- Year-progress dot grid and a user-selected date countdown
-- Four configurable, monochrome home shortcuts
-- Searchable, text-only list of installed apps
-- Optional pause prompt before opening non-important apps or a selected list
-- Screen-time estimates using Android Usage Access
-- Appearance controls for palette, text, spacing, shortcut size, and motion
-- Local settings snapshot and restore
-- A lock-screen dot wallpaper flow that uses an image selected by the user
+## What it does
+
+- **Home:** the year as dots, the days left (in the year, or to a date you choose), and four shortcuts.
+- **Apps:** swipe up for a searchable text list that follows your finger. Important apps are bright and open at once. The rest are dimmed.
+- **Pause:** opening a distracting app first asks "What did you plan to do?". Go back works immediately, Continue after 3 seconds.
+- **Notification panel:** swipe down in any app. Important apps come first and the rest are folded into one line. Opening a distracting app from here asks the same question. It also has Internet, Bluetooth, Flashlight and Do not disturb.
+- **Plain background:** a plain colour behind the app switcher, and the year as dots on the lock screen, with one more lit each day.
+- **Set up:** one page showing what is on and off, with links to Android's own dark mode and grey screen settings.
+- **Also:** screen time per app, adjustable colours, text and spacing, and a local backup of the app's settings.
+
+## How it works
+
+The app is plain Java using only Android's own APIs. There are no third-party libraries, and the screens are built in code. The source is in [`app/src/main/java/app/quiet/home`](app/src/main/java/app/quiet/home).
+
+| Part | Files |
+|---|---|
+| Home and the sliding app list | `HomeActivity` |
+| The pause page | `PauseActivity` |
+| Shared look, status line and base screen | `Look`, `TopLine`, `QuietActivity` |
+| Notification panel and the drag that opens it | `Panel`, `Pull` |
+| Swipe down over other apps | `PanelService` |
+| Reading notifications | `NoticeService` |
+| Plain background and putting the old one back | `PlainWallpaper`, `WallpaperBackup` |
+| Setup, screen time and appearance | `SettingsActivity`, `AppearanceActivity` |
+| Settings backup | `BackupStore`, `RecoveryActivity` |
+
+**The swipe.** Android does not let an app replace its notification panel. Instead, an accessibility service places an invisible strip over the status bar. A downward drag on the strip unrolls Quiet Home's panel under the finger. If Android opens its own panel first, the service closes it again. The strip is removed while the phone is locked, so nothing can be pulled down over the lock screen.
+
+**The notifications.** A notification listener supplies the list. The panel decides what counts as important from your chosen apps, plus calls and alarms.
+
+## Privacy
+
+Quiet Home has **no internet permission**, so it cannot send anything anywhere. Its settings stay in the app's private storage.
+
+| Access | Why | Needed? |
+|---|---|---|
+| Home app | To be the home screen | Yes |
+| Notifications | To list them in the panel. This includes private texts and login codes | For the panel |
+| Accessibility | To catch the swipe down in other apps. The service asks for no events and no window content, so it cannot read the screen | For the swipe in other apps |
+| Usage access | To show screen time | Optional |
+| Wallpaper | To set the plain background, only when you ask | Optional |
+
+Everything can be switched off again in Android's settings.
 
 ## Build and install
 
-Requirements: Android Studio with Android SDK 35 and JDK 17 or later.
+You need JDK 17 or later and Android SDK 35. The app runs on Android 8.0 or later.
 
 ```sh
 ./gradlew assembleDebug
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-After installation, choose **Quiet Home** in Android's Home app picker to use it as the launcher. Android requires the user to grant Usage Access separately before Quiet Home can show screen-time estimates.
+Then open **Quiet Home** and follow **Set up**. Android may block the notification and accessibility switches for apps installed from a file. If so, open the app's App info page, tap the three dots and choose **Allow restricted settings**.
 
-## Privacy and device access
+To leave, choose another home app in Android's settings. If you turned on the plain background, put your old one back first under **Set up > Plain background**.
 
-Quiet Home has no network permission. App settings and the backup snapshot are stored locally in the app's private data. Android controls the launcher selection and Usage Access grant. The wallpaper flow only applies an image after the user selects one.
-
-The backup snapshot covers Quiet Home's own settings. It does not back up the phone or read another launcher's private settings.
+The signing key is private and not in this repository. Your build is signed with your own debug key, so it cannot update a copy signed with another key.
 
 ## Known limits
 
-- Android's system Recents screen, notification shade, and quick settings remain under Android's control.
-- The progress dots recalculate when the home screen redraws. A timed midnight refresh is not implemented yet.
-- An emulator check found that the settings activity can be difficult to reopen after Quiet Home is selected as the default launcher.
-- The app has been checked in an Android emulator. It has not been validated on a physical Samsung Galaxy A34.
+- **Tested only on an emulator**, at a Galaxy A34's screen size. It has not been tested on a real phone or on Samsung's One UI.
+- Pop-up alerts, app switcher cards, the lock screen clock, and the volume and power menus stay the phone's own.
+- After you let go in the app switcher, the emulator shows a system grey instead of the plain background.
+- In full-screen apps, taps on the very top edge do not reach the app.
+- Android cannot tell an app which wallpaper is in use. You choose a copy of your current picture so it can be put back; otherwise only the phone's standard one can be restored.
+- Some banking apps may object to an accessibility service being on.
 
-See [the emulator check notes](docs/testing.md) for the manual verification summary.
+See the [test report](docs/testing.md) for what was and was not checked.
+
+## How it was made
+
+Quiet Home was made by describing what was wanted, trying it, and asking for changes.
+
+1. **Idea and sketches.** Touseeb wanted a phone that is less addictive but still pleasant to use, and drew the first screens.
+2. **Prototypes.** Early AI-assisted versions added the dots, countdown, app list, pause, screen time and appearance settings.
+3. **Redesign, with Claude.** The home page, app list and pause were redesigned.
+4. **The whole interface, with Claude.** Touseeb tried it and found that the notification panel and app switcher background still looked like stock Android. Claude proposed a plan, Touseeb approved it, and Claude built the panel, plain background, setup page and matching motion.
+
+Testing in the emulator turned up real bugs, which were fixed. Android won quick swipes in full-screen apps, and the swipe stopped working after the first unlock.
+
+**Tools:** Claude Code with Claude Opus, Java 17, Gradle, the Android SDK, `adb` and the Android emulator.
 
 ## License
 

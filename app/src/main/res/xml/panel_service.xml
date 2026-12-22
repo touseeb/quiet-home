@@ -1,0 +1,6 @@
+<!-- No event types and no window content: the service can catch the swipe but cannot see the screen. -->
+<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/panel_service"
+    android:summary="@string/panel_summary"
+    android:accessibilityFeedbackType="feedbackGeneric"
+    android:canRetrieveWindowContent="false" />

@@ -32,7 +32,7 @@ final class WallpaperBackup {
     static boolean restore(Context c){
         if(!exists(c))return false;
         try(InputStream in=new FileInputStream(file(c))){
-            WallpaperManager.getInstance(c).setStream(in,null,true,WallpaperManager.FLAG_LOCK);
+            WallpaperManager.getInstance(c).setStream(in,null,true,WallpaperManager.FLAG_SYSTEM|WallpaperManager.FLAG_LOCK);
             BackupStore.wallpaperChanged(c,false);return true;
         }catch(Exception e){return false;}
     }

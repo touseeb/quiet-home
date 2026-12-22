@@ -4,6 +4,7 @@ import android.app.*;
 import android.app.role.RoleManager;
 import android.os.Build;
 import android.app.usage.*;
+import android.content.ComponentName;
 import android.content.Intent;
 import android.graphics.*;
 import android.os.Bundle;
@@ -20,59 +21,77 @@ public class SettingsActivity extends QuietActivity {
     private LinearLayout content;
     private final String[] kinds={"Camera","Phone","Messages","Calendar"};
     @Override public void onCreate(Bundle b){
-        super.onCreate(b);main();
-        if(!prefs.getBoolean("setupSeen",false))
-            getWindow().getDecorView().post(()->{if(!isFinishing())offerSetup();});
+        super.onCreate(b);
+        boolean first=!prefs.getBoolean("setupSeen",false);
+        if(first)prefs.edit().putBoolean("setupSeen",true).apply();
+        // Android rebuilds this screen when the background changes; stay on the same page.
+        String page=b!=null?b.getString("screen",""):first?"setup":getIntent().getStringExtra("screen");
+        if("setup".equals(page))setup();else if("wallpaper".equals(page))wallpaper();else main();
     }
-    private void offerSetup(){
-        new AlertDialog.Builder(this).setTitle("Set up Quiet Home")
-            .setMessage("Choose Quiet Home as your home app. Screen-time summaries also need Android usage access, which you can choose next.")
-            .setNegativeButton("Later",(d,w)->prefs.edit().putBoolean("setupSeen",true).apply())
-            .setPositiveButton("Set up",(d,w)->{
-                prefs.edit().putBoolean("setupSeen",true).apply();
-                requestHome(true);
-            }).show();
+    @Override protected void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);b.putString("screen",screen);}
+    private void setup(){
+        start("setup");heading("Set up",true);
+        TextView intro=label("Each line opens the right page of your phone. You turn it on there, and off again whenever you like.",15,SUB);
+        intro.setPadding(0,0,0,dp(12));content.addView(intro,-1,-2);rule(content);
+        String name=getApplicationInfo().loadLabel(getPackageManager()).toString();
+        step("Home app",homeHeld()?"On":"Off","The home button opens Quiet Home.",this::requestHome);
+        step("Notifications",NoticeService.on!=null?"On":"Off","Lists your notifications in the panel, including private texts and login codes. Quiet Home has no internet access, so they stay on this phone.",()->{
+            Intent all=new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS);
+            if(Build.VERSION.SDK_INT<30){page(all);return;}
+            try{startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS)
+                .putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME,new ComponentName(this,NoticeService.class).flattenToString()));}
+            catch(RuntimeException e){page(all);}
+        });
+        step("Swipe down everywhere",PanelService.on!=null?"On":"Off","Opens Quiet Home’s panel from the top edge in every app. Choose "
+            +(Look.SAMSUNG?"Installed apps":"Downloaded apps")+", then "+name+". Your phone shows a strong warning for any switch of this kind; this one cannot read your screen.",
+            ()->page(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
+        step("Plain background",BackupStore.wallpaperChanged(this)?"On":"Off","Behind the app switcher and on the lock screen.",this::wallpaper);
+        boolean dark=(getResources().getConfiguration().uiMode&android.content.res.Configuration.UI_MODE_NIGHT_MASK)==android.content.res.Configuration.UI_MODE_NIGHT_YES;
+        step("Dark mode",dark?"On":"Off","Makes other apps dark.",()->page(new Intent(Settings.ACTION_DISPLAY_SETTINGS)));
+        boolean grey=Settings.Secure.getInt(getContentResolver(),"accessibility_display_daltonizer_enabled",0)==1
+            &&Settings.Secure.getInt(getContentResolver(),"accessibility_display_daltonizer",-1)==0;
+        step("Grey screen",grey?"On":"","Takes the colour out of every app. Look for "+(Look.SAMSUNG?"Vision enhancements, ":"")+"Color correction, then Grayscale.",
+            ()->page(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
+        step("Screen time",usageAllowed()?"On":"Off","Optional. Shows how long you used each app today.",this::openUsageSettings);
+        step("A switch is blocked?","","Android may block these for apps installed from a file. Open App info, tap the three dots, then Allow restricted settings.",
+            ()->page(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,android.net.Uri.fromParts("package",getPackageName(),null))));
     }
-    private void requestHome(boolean continueSetup){
+    private void step(String title,String state,String detail,Runnable action){
+        LinearLayout r=column();r.setPadding(0,dp(14),0,dp(14));
+        LinearLayout top=look.line();top.addView(label(title,20,TEXT),new LinearLayout.LayoutParams(0,-2,1));
+        top.addView(label(state,16,state.equals("On")?TEXT:SUB));r.addView(top,-1,-2);
+        TextView d=label(detail,14,SUB);d.setPadding(0,dp(2),0,0);r.addView(d,-1,-2);
+        r.setOnClickListener(v->action.run());content.addView(r,-1,-2);rule(content);
+    }
+    private void page(Intent i){
+        try{startActivity(i);}catch(RuntimeException e){Toast.makeText(this,"This page is not available on your phone",Toast.LENGTH_SHORT).show();}
+    }
+    private boolean homeHeld(){
+        android.content.pm.ResolveInfo r=getPackageManager().resolveActivity(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME),android.content.pm.PackageManager.MATCH_DEFAULT_ONLY);
+        return r!=null&&r.activityInfo.packageName.equals(getPackageName());
+    }
+    private void requestHome(){
         BackupStore.rememberHome(this);
         try{
-            if(Build.VERSION.SDK_INT>=Build.VERSION_CODES.Q){
-                RoleManager roles=getSystemService(RoleManager.class);
-                if(roles!=null&&roles.isRoleAvailable(RoleManager.ROLE_HOME)){
-                    if(roles.isRoleHeld(RoleManager.ROLE_HOME)){
-                        if(continueSetup)offerUsage();return;
-                    }
-                    startActivityForResult(roles.createRequestRoleIntent(RoleManager.ROLE_HOME),
-                        continueSetup?41:42);return;
-                }
-            }
-            startActivityForResult(new Intent(Settings.ACTION_HOME_SETTINGS),continueSetup?41:42);
-        }catch(RuntimeException e){
-            Toast.makeText(this,"Home selection is unavailable",Toast.LENGTH_SHORT).show();
-            if(continueSetup)offerUsage();
-        }
+            RoleManager roles=Build.VERSION.SDK_INT>=29?getSystemService(RoleManager.class):null;
+            // Android only asks once while another app holds the role; afterwards its own list is the place to change it.
+            if(roles!=null&&roles.isRoleAvailable(RoleManager.ROLE_HOME)&&!roles.isRoleHeld(RoleManager.ROLE_HOME))
+                startActivityForResult(roles.createRequestRoleIntent(RoleManager.ROLE_HOME),42);
+            else startActivity(new Intent(Settings.ACTION_HOME_SETTINGS));
+        }catch(RuntimeException e){Toast.makeText(this,"Home selection is unavailable",Toast.LENGTH_SHORT).show();}
     }
     @Override protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
-        if(request==41)offerUsage();
         if(request==81&&result==RESULT_OK&&data!=null&&data.getData()!=null){
             boolean saved=WallpaperBackup.save(this,data.getData());
-            Toast.makeText(this,saved?"Original image saved":"Image could not be saved",Toast.LENGTH_LONG).show();
-            if(screen.equals("wallpaper"))wallpaper();
+            if(saved)applyBackground();else Toast.makeText(this,"That picture could not be saved. Nothing was changed.",Toast.LENGTH_LONG).show();
         }
-    }
-    private void offerUsage(){
-        if(usageAllowed())return;
-        new AlertDialog.Builder(this).setTitle("Screen-time access")
-            .setMessage("Allow usage access in Android settings to show your app usage. This is optional.")
-            .setNegativeButton("Later",null)
-            .setPositiveButton("Open settings",(d,w)->openUsageSettings()).show();
     }
     private void openUsageSettings(){
         try{startActivity(new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS));}
         catch(Exception e){Toast.makeText(this,"Usage settings unavailable",Toast.LENGTH_SHORT).show();}
     }
-    @Override protected void onResume(){super.onResume();if(screen.equals("usage"))usage();}
+    @Override protected void onResume(){super.onResume();if(screen.equals("usage"))usage();if(screen.equals("setup"))setup();}
     private void start(String name){
         screen=name;ScrollView sc=new ScrollView(this);sc.setFillViewport(true);
         content=page();sc.addView(content);setContentView(sc);
@@ -100,17 +119,15 @@ public class SettingsActivity extends QuietActivity {
         total.setOnClickListener(v->usage());content.addView(total,-1,dp(48));
         TextView details=label("View app usage  →",16,SUB);
         details.setOnClickListener(v->usage());content.addView(details,-1,dp(42));rule(content);
+        item("Set up","Home app, panel, background, dark and grey",()->setup());
         item("Appearance","Colors, typography, spacing and motion",()->startActivity(new Intent(this,AppearanceActivity.class)));
         item("Backup & restore","Restore settings or choose your previous home app",()->startActivity(new Intent(this,RecoveryActivity.class)));
-        item("Notifications","Open Quiet Home’s notification center",()->startActivity(new Intent(this,NotificationCenterActivity.class)));
-        item("Setup and access","Review home and screen-time access",()->offerSetup());
-        item("Default home app","Choose the Android home app",()->requestHome(false));
         item("Important apps","Choose apps that open immediately",()->importantDialog());
         item("App opening","Choose which apps ask before opening",()->pauseSettings());
         item("Overview","Show or hide year dots and shortcuts",()->overviewSettings());
         item("Shortcuts","Choose the four overview apps",()->shortcuts());
         item("Countdown","Choose or remove a date",()->date());
-        item("Year wallpaper","Preview and apply to lock screen",()->wallpaper());
+        item("Plain background","App switcher and lock screen",()->wallpaper());
         content.addView(label("Changes require confirmation.",14,SUB),-1,dp(48));
     }
     private void confirm(String title,Runnable r){
@@ -119,8 +136,8 @@ public class SettingsActivity extends QuietActivity {
     }
     private void pauseSettings(){
         boolean selected=prefs.getBoolean("selectedPausesOnly",false);
-        new AlertDialog.Builder(this).setTitle("App opening")
-            .setSingleChoiceItems(new String[]{"All non-important apps","Selected distracting apps only"},selected?1:0,(d,w)->{
+        new AlertDialog.Builder(this).setTitle("Ask before opening")
+            .setSingleChoiceItems(new String[]{"All but important","Only selected"},selected?1:0,(d,w)->{
                 d.dismiss();
                 if(w==1)selectPauseApps();
                 else confirm("Update app opening",()->prefs.edit().putBoolean("selectedPausesOnly",false).apply());
@@ -231,55 +248,34 @@ public class SettingsActivity extends QuietActivity {
         times.remove(getPackageName());
         return times;
     }
-    private Bitmap wallpaperBitmap(){
-        int w=getResources().getDisplayMetrics().widthPixels,h=getResources().getDisplayMetrics().heightPixels;
-        Bitmap b=Bitmap.createBitmap(Math.max(360,w),Math.max(720,h),Bitmap.Config.ARGB_8888);
-        Canvas c=new Canvas(b);c.drawColor(BG);Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
-        int n=LocalDate.now().lengthOfYear(),day=LocalDate.now().getDayOfYear(),cols=25,rows=(n+cols-1)/cols;
-        float step=Math.min(b.getWidth()*.78f/cols,b.getHeight()*.28f/rows);
-        float x=(b.getWidth()-(cols-1)*step)/2,y=b.getHeight()*.48f;
-        for(int i=0;i<n;i++){p.setColor(i<day?TEXT:0xff505452);c.drawCircle(x+i%cols*step,y+i/cols*step,step*.17f,p);}
-        return b;
-    }
     private void wallpaper(){
-        screen="wallpaper";LinearLayout root=page();setContentView(root);
-        TextView h=label("Year wallpaper",24,TEXT);root.addView(h,-1,dp(48));
-        ImageView image=new ImageView(this);image.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        Bitmap b=wallpaperBitmap();image.setImageBitmap(b);
-        root.addView(image,new LinearLayout.LayoutParams(-1,0,1));
-        TextView info=label(WallpaperBackup.exists(this)?"Original image saved":"Choose your original lock image before applying.",14,SUB);
-        root.addView(info,-1,dp(36));
-        Button backup=new Button(this);backup.setText("Save original image");
-        backup.setEnabled(!BackupStore.wallpaperChanged(this));root.addView(backup,-1,dp(46));
-        backup.setOnClickListener(v->{
-            new AlertDialog.Builder(this).setTitle("Save original lock image")
-                .setMessage("Select the image currently used for your lock screen. Android does not provide reliable access to the existing wallpaper. Live wallpapers and system layouts cannot be backed up this way.")
-                .setNegativeButton("Cancel",null).setPositiveButton("Choose image",(d,w)->{
-                    try{startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
-                        .addCategory(Intent.CATEGORY_OPENABLE).setType("image/*"),81);}
-                    catch(RuntimeException e){Toast.makeText(this,"Image picker unavailable",Toast.LENGTH_SHORT).show();}
-                }).show();
-        });
-        Button apply=new Button(this);apply.setText("Apply to lock screen");
-        apply.setEnabled(WallpaperBackup.exists(this)&&!BackupStore.wallpaperChanged(this));root.addView(apply,-1,dp(48));
-        apply.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("Apply lock wallpaper?")
-            .setMessage("This replaces the lock image. The image you selected is the restore copy.")
-            .setNegativeButton("Cancel",null).setPositiveButton("Apply",(d,w)->{
-                try{WallpaperManager.getInstance(this).setBitmap(b,null,true,WallpaperManager.FLAG_LOCK);
-                    BackupStore.wallpaperChanged(this,true);
-                    Toast.makeText(this,"Wallpaper applied",Toast.LENGTH_SHORT).show();}
-                catch(Exception e){Toast.makeText(this,"Wallpaper could not be applied",Toast.LENGTH_LONG).show();}
-                main();
-            }).show());
-        if(BackupStore.wallpaperChanged(this)){
-            Button restore=new Button(this);restore.setText("Restore saved image");root.addView(restore,-1,dp(46));
-            restore.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("Restore lock image?")
-                .setNegativeButton("Cancel",null).setPositiveButton("Restore",(d,w)->{
-                    Toast.makeText(this,WallpaperBackup.restore(this)?"Image restored":"Restore failed",Toast.LENGTH_LONG).show();
-                    wallpaper();
-                }).show());
-        }
-        Button cancel=new Button(this);cancel.setText("Cancel");root.addView(cancel,-1,dp(44));cancel.setOnClickListener(v->main());
+        start("wallpaper");heading("Plain background",true);
+        boolean on=BackupStore.wallpaperChanged(this);
+        ImageView image=new ImageView(this);image.setAdjustViewBounds(true);image.setImageBitmap(PlainWallpaper.picture(this,true));
+        image.setContentDescription("Preview of the lock screen: plain background with the year as dots");image.setBackgroundColor(DOT);image.setPadding(dp(1),dp(1),dp(1),dp(1));
+        LinearLayout.LayoutParams size=new LinearLayout.LayoutParams(-2,dp(300));size.gravity=Gravity.CENTER_HORIZONTAL;content.addView(image,size);
+        TextView info=label("The lock screen gets the year as dots and lights one more each day. The app switcher gets the plain colour.",15,SUB);
+        info.setPadding(0,dp(16),0,dp(16));content.addView(info,-1,-2);rule(content);
+        if(on)item("Put my old background back",WallpaperBackup.exists(this)?"The picture you saved, on both screens":"The phone’s standard picture",()->
+            background(PlainWallpaper::restore,"Your background is back","Your background could not be restored"));
+        else item("Use the plain background","Saves your current picture first",this::askBackground);
     }
-    @Override public void onBackPressed(){if(!screen.equals("main"))main();else super.onBackPressed();}
+    private void askBackground(){
+        if(WallpaperBackup.exists(this)){applyBackground();return;}
+        new AlertDialog.Builder(this).setTitle("Save your current picture first")
+            .setMessage("Choose it from your gallery, so Quiet Home can put it back later. Apps cannot read it themselves.\n\nNot in your gallery? Skip, and pick it again later in the phone’s wallpaper settings.")
+            .setNegativeButton("Cancel",null).setNeutralButton("Skip",(d,w)->applyBackground())
+            .setPositiveButton("Choose picture",(d,w)->{
+                try{startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*"),81);}
+                catch(RuntimeException e){Toast.makeText(this,"Image picker unavailable",Toast.LENGTH_SHORT).show();}
+            }).show();
+    }
+    private void applyBackground(){background(PlainWallpaper::apply,"Plain background is on","The background could not be changed");}
+    private void background(java.util.function.Predicate<android.content.Context> change,String done,String failed){
+        android.content.Context app=getApplicationContext();
+        new Thread(()->{boolean ok=change.test(app);runOnUiThread(()->{
+            Toast.makeText(app,ok?done:failed,Toast.LENGTH_LONG).show();if(!isDestroyed()&&screen.equals("wallpaper"))wallpaper();
+        });}).start();
+    }
+    @Override public void onBackPressed(){if(ownPull.shut())return;if(!screen.equals("main"))main();else super.onBackPressed();}
 }

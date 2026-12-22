@@ -1,0 +1,4 @@
+<resources>
+    <string name="panel_summary">Swipe down for Quiet Home’s panel</string>
+    <string name="panel_service">Swiping down from the top edge opens Quiet Home’s own notification panel in every app. This is all it does: it cannot read what is on your screen, and Quiet Home has no internet access. Turn it off to get the phone’s own panel back.</string>
+</resources>
