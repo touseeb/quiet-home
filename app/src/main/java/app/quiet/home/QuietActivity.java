@@ -2,12 +2,18 @@ package app.quiet.home;
 
 import android.app.Activity;
 import android.app.ActivityOptions;
+import android.app.AlertDialog;
 import android.content.ComponentName;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.LauncherApps;
 import android.content.pm.ResolveInfo;
 import android.graphics.Insets;
+import android.net.Uri;
 import android.os.Build;
+import android.os.Bundle;
+import android.os.Process;
+import android.provider.MediaStore;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
@@ -17,7 +23,7 @@ import android.view.WindowManager;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
-import java.text.Collator;
+import app.quiet.home.Apps.Entry;
 import java.util.*;
 
 public abstract class QuietActivity extends Activity {
@@ -28,16 +34,11 @@ public abstract class QuietActivity extends Activity {
     Pull ownPull;
     private boolean mayPull,pulling;
     SharedPreferences prefs;
-    final ArrayList<Entry> entries=new ArrayList<>();
-    static class Entry {
-        final ComponentName component;
-        final String name;
-        String publisher="";
-        Entry(ComponentName c,String n){component=c;name=n;}
-        String key(){return component.flattenToString();}
-        String title(){return publisher.isEmpty()?name:name+" · "+publisher;}
-    }
-    @Override public void onCreate(android.os.Bundle b){
+    /** Set once an app has opened: Home then starts fresh, while "Go back" from the pause keeps your place. */
+    static boolean launched;
+    /** The last dialog, so pressing Home can close it. */
+    AlertDialog dialog;
+    @Override public void onCreate(Bundle b){
         prefs=getSharedPreferences("quiet",MODE_PRIVATE);
         if(prefs.getBoolean("lightTheme",false))setTheme(R.style.QuietLight);
         super.onCreate(b);
@@ -56,18 +57,25 @@ public abstract class QuietActivity extends Activity {
                 android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
         }
         getWindow().setNavigationBarColor(BG);
-        loadEntries();
+        if(!prefs.getBoolean("initialized",false)){
+            Set<String> important=new HashSet<>();if(controls()!=null)important.add(controls().key);
+            for(int i=0;i<4;i++){Entry e=shortcut(i);if(e!=null)important.add(e.key);}
+            prefs.edit().putStringSet("important",important).putBoolean("initialized",true).apply();
+        }
     }
     /** Every screen starts with Quiet Home's own status line; the phone's status bar stays hidden behind it. */
     @Override public void setContentView(View v){
         // shortcut: Android 8 to 10 keep their own status bar, the calls to replace it start with 11.
         if(Build.VERSION.SDK_INT<30){super.setContentView(v);return;}
         LinearLayout all=new LinearLayout(this);all.setOrientation(LinearLayout.VERTICAL);all.setBackgroundColor(BG);
-        topLine=new TopLine(look,true);topLine.setContentDescription("Status. Opens notifications");topLine.setOnClickListener(x->pull().open());
+        topLine=new TopLine(look,true);topLine.setTooltipText("Opens notifications");topLine.setOnClickListener(x->pull().open());
         all.addView(topLine,-1,-2);all.addView(v,new LinearLayout.LayoutParams(-1,0,1));
+        // Left to itself Android starts the page below the camera, with an empty band beside it.
+        getWindow().setDecorFitsSystemWindows(false);getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         all.setOnApplyWindowInsetsListener((w,i)->{
-            Insets top=w.getRootWindowInsets().getInsetsIgnoringVisibility(WindowInsets.Type.statusBars()|WindowInsets.Type.displayCutout());
-            topLine.setMinimumHeight(Math.max(top.top,dp(24)));w.setPadding(top.left,0,top.right,0);return i;
+            Insets top=i.getInsetsIgnoringVisibility(WindowInsets.Type.statusBars()|WindowInsets.Type.displayCutout()),
+                rest=i.getInsets(WindowInsets.Type.navigationBars()|WindowInsets.Type.displayCutout()|WindowInsets.Type.ime());
+            topLine.fit(top.top,i.getDisplayCutout());w.setPadding(rest.left,0,rest.right,rest.bottom);return WindowInsets.CONSUMED;
         });
         super.setContentView(all);
         WindowManager.LayoutParams window=getWindow().getAttributes();
@@ -81,19 +89,26 @@ public abstract class QuietActivity extends Activity {
     @Override public boolean dispatchTouchEvent(MotionEvent e){
         if(e.getActionMasked()==MotionEvent.ACTION_DOWN){pulling=false;mayPull=!ownPull.isOpen()&&pullsFrom(e);}
         if(mayPull&&pull().touch(e)){
-            if(!pulling){pulling=true;cancelTouch(e);}
+            if(!pulling){
+                pulling=true;cancelTouch(e);
+                if(pull()==ownPull){topLine.giveWay();ownPull.panel.topLine.giveWay();}
+            }
             return true;
         }
         return super.dispatchTouchEvent(e);
     }
+    /** After a long press, the finger that is still down must not also drag a page. */
+    void held(){mayPull=false;}
     /** Takes a drag away from whatever was touched, so it is not also a tap. */
     void cancelTouch(MotionEvent e){
         MotionEvent cancel=MotionEvent.obtain(e);cancel.setAction(MotionEvent.ACTION_CANCEL);super.dispatchTouchEvent(cancel);cancel.recycle();
     }
     @Override public void onBackPressed(){if(!ownPull.shut())super.onBackPressed();}
     @Override protected void onStop(){ownPull.close();super.onStop();}
+    /** Whatever covers part of this page, such as a question from Android, brings the phone's status bar with it: never show both. */
+    @Override protected void onPause(){super.onPause();if(topLine!=null)topLine.setVisibility(View.INVISIBLE);}
     @Override protected void onResume(){
-        super.onResume();
+        super.onResume();if(topLine!=null)topLine.setVisibility(View.VISIBLE);
         if(prefs.getLong("appearanceRevision",0)!=appearanceRevision){recreate();}
     }
     int dp(float n){return look.dp(n);}
@@ -101,9 +116,10 @@ public abstract class QuietActivity extends Activity {
     int iconSize(){return prefs.getInt("iconSize",26);}
     boolean reduceMotion(){return look.still();}
     // One short movement everywhere, also into other apps.
-    @Override public void startActivity(Intent intent){
-        super.startActivity(intent,(reduceMotion()?ActivityOptions.makeCustomAnimation(this,0,0)
-            :ActivityOptions.makeCustomAnimation(this,R.anim.quiet_in,R.anim.quiet_stay)).toBundle());
+    @Override public void startActivity(Intent intent){super.startActivity(intent,motion());}
+    private Bundle motion(){
+        return (reduceMotion()?ActivityOptions.makeCustomAnimation(this,0,0)
+            :ActivityOptions.makeCustomAnimation(this,R.anim.quiet_in,R.anim.quiet_stay)).toBundle();
     }
     @Override public void finish(){
         super.finish();if(look==null)return;
@@ -113,54 +129,66 @@ public abstract class QuietActivity extends Activity {
     TextView title(String s,float size){return look.title(s,size);}
     LinearLayout column(){return look.column();}
     void rule(LinearLayout l){look.rule(l);}
-    void loadEntries(){
-        entries.clear();
-        Set<String> seen=new HashSet<>();
-        Intent q=new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
-        for(ResolveInfo r:getPackageManager().queryIntentActivities(q,0)){
-            if(r.activityInfo==null || r.activityInfo.packageName.equals(getPackageName()))continue;
-            ComponentName c=new ComponentName(r.activityInfo.packageName,r.activityInfo.name);
-            if(!seen.add(c.flattenToString()))continue;
-            CharSequence n=r.loadLabel(getPackageManager());
-            entries.add(new Entry(c,n==null?c.getPackageName():n.toString()));
-        }
-        entries.add(new Entry(new ComponentName(this,SettingsActivity.class),"Quiet Home"));
-        Map<String,Integer> counts=new HashMap<>();
-        for(Entry e:entries)counts.merge(e.name.toLowerCase(Locale.ROOT),1,Integer::sum);
-        for(Entry e:entries)if(counts.get(e.name.toLowerCase(Locale.ROOT))>1){
-            String p=e.component.getPackageName();
-            e.publisher=p.startsWith("com.google.")?"Google":p.startsWith("com.samsung.")?"Samsung":p;
-        }
-        Collator c=Collator.getInstance();entries.sort((a,b)->c.compare(a.title(),b.title()));
-        if(!prefs.getBoolean("initialized",false)){
-            Set<String> important=new HashSet<>();
-            for(Entry e:entries){
-                String p=e.component.getPackageName();
-                if(p.equals("com.samsung.android.dialer")||p.equals("com.google.android.dialer")
-                    ||p.equals("com.samsung.android.messaging")||p.equals("com.google.android.apps.messaging")
-                    ||p.equals("com.samsung.android.calendar")||p.equals("com.google.android.calendar")
-                    ||p.equals("com.sec.android.app.camera")||p.equals("com.google.android.GoogleCamera")||p.equals("com.android.camera2")
-                    ||p.equals(getPackageName()))important.add(e.key());
-            }
-            prefs.edit().putStringSet("important",important).putBoolean("initialized",true).apply();
-        }
+    List<Entry> apps(){return Apps.all(this);}
+    Set<String> chosen(String set){return prefs.getStringSet(set,Collections.emptySet());}
+    Entry find(String key){for(Entry e:apps())if(e.key.equals(key))return e;return null;}
+    Entry controls(){return find(new ComponentName(this,SettingsActivity.class).flattenToString());}
+    /** A page or chat added to the list follows the app it belongs to. */
+    private boolean in(String set,Entry e){
+        return chosen(set).contains(e.key)||e.shortcut!=null&&NoticeService.has(chosen(set),e.component.getPackageName());
     }
-    Set<String> important(){return prefs.getStringSet("important",Collections.emptySet());}
-    Entry find(String key){for(Entry e:entries)if(e.key().equals(key))return e;return null;}
-    void launch(Entry e){
+    boolean pauses(Entry e){
+        return !e.component.getPackageName().equals(getPackageName())&&!in("important",e)
+            &&(!prefs.getBoolean("selectedPausesOnly",false)||in("pauseApps",e));
+    }
+    void open(Entry e){open(e,e.shortcut,null);}
+    /** Opens an app, or one of its own shortcuts, after the pause if it has one. */
+    void open(Entry e,String shortcut,String label){
+        if(!pauses(e))launch(e,shortcut);
+        else startActivity(new Intent(this,PauseActivity.class).putExtra("app",e.key).putExtra("shortcut",shortcut).putExtra("label",label));
+    }
+    void launch(Entry e,String shortcut){
+        LauncherApps phone=getSystemService(LauncherApps.class);
         try{
-            Intent i=new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-                .setComponent(e.component).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
-            startActivity(i);
+            if(shortcut==null)phone.startMainActivity(e.component,e.user,null,motion());
+            else phone.startShortcut(e.component.getPackageName(),shortcut,null,motion(),e.user);
+            launched=true;
         }catch(RuntimeException ex){Toast.makeText(this,"App unavailable",Toast.LENGTH_SHORT).show();}
     }
-    void open(Entry e){
-        if(e==null)return;
-        boolean pause=!important().contains(e.key());
-        if(prefs.getBoolean("selectedPausesOnly",false))
-            pause=prefs.getStringSet("pauseApps",Collections.emptySet()).contains(e.key())&&!important().contains(e.key());
-        if(!pause||e.component.getPackageName().equals(getPackageName()))launch(e);
-        else startActivity(new Intent(this,PauseActivity.class).putExtra("app",e.key()));
+
+    // ---- The four shortcuts ----
+
+    static final String[] KINDS={"Camera","Phone","Messages","Calendar"};
+    private static final Intent[] TASKS={new Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA),new Intent(Intent.ACTION_DIAL),
+        new Intent(Intent.ACTION_SENDTO,Uri.parse("smsto:")),new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_CALENDAR)};
+    /** The chosen app, or else the one the phone uses for that task; null when there is none. */
+    Entry shortcut(int slot){
+        String key=prefs.getString("shortcut"+slot,"");if(!key.isEmpty())return find(key);
+        List<ResolveInfo> able=new ArrayList<>(getPackageManager().queryIntentActivities(TASKS[slot],0));
+        ResolveInfo set=getPackageManager().resolveActivity(TASKS[slot],0);if(set!=null)able.add(0,set);
+        for(ResolveInfo r:able)for(Entry e:apps())
+            if(e.shortcut==null&&e.user.equals(Process.myUserHandle())&&e.component.getPackageName().equals(r.activityInfo.packageName))return e;
+        // Not every maker's app says what it is for.
+        for(Entry e:apps())if(e.name.equalsIgnoreCase(KINDS[slot]))return e;
+        return null;
+    }
+    /** What to draw for an app: the picture of the task it does, or else its first letter. */
+    String sign(Entry e,int slot){
+        for(int i=0;i<4&&e.shortcut==null;i++){
+            int kind=(slot+i)%4;
+            if(!getPackageManager().queryIntentActivities(new Intent(TASKS[kind]).setPackage(e.component.getPackageName()),0).isEmpty())return KINDS[kind];
+        }
+        return e.name.substring(0,e.name.offsetByCodePoints(0,1)).toUpperCase();
+    }
+    void pickShortcut(int slot,Runnable then){
+        List<Entry> all=apps();String[] names=new String[all.size()];for(int i=0;i<names.length;i++)names[i]=all.get(i).title();
+        dialog=new AlertDialog.Builder(this).setTitle("Choose shortcut "+(slot+1)).setItems(names,(d,w)->
+            confirm("Set "+names[w],"Save this change?",()->{prefs.edit().putString("shortcut"+slot,all.get(w).key).apply();then.run();})
+        ).setNegativeButton("Cancel",null).show();
+    }
+    void confirm(String title,String message,Runnable r){
+        dialog=new AlertDialog.Builder(this).setTitle(title).setMessage(message)
+            .setNegativeButton("Cancel",null).setPositiveButton("Confirm",(d,w)->r.run()).show();
     }
     LinearLayout page(){
         LinearLayout p=column();p.setBackgroundColor(BG);p.setPadding(dp(24),dp(Build.VERSION.SDK_INT<30?16:4),dp(24),dp(16));return p;

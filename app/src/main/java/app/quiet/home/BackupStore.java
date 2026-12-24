@@ -25,27 +25,35 @@ final class BackupStore {
     }
     static String homeName(Context c){return meta(c).getString("home","Not detected");}
     static boolean save(Context c,SharedPreferences p){
-        try{
-            JSONObject root=new JSONObject();root.put("format",1);
-            JSONObject values=new JSONObject();
-            for(Map.Entry<String,?> e:p.getAll().entrySet()){
-                Object v=e.getValue();JSONObject item=new JSONObject();
-                if(v instanceof Set){
-                    item.put("type","set");JSONArray a=new JSONArray();
-                    for(Object s:(Set<?>)v)a.put(String.valueOf(s));item.put("value",a);
-                }else{
-                    String type=v instanceof Boolean?"bool":v instanceof Integer?"int":v instanceof Long?"long":v instanceof Float?"float":"string";
-                    item.put("type",type);item.put("value",v);
-                }
-                values.put(e.getKey(),item);
-            }
-            root.put("values",values);
-            return meta(c).edit().putString("snapshot",root.toString()).putLong("savedAt",System.currentTimeMillis()).commit();
-        }catch(Exception e){return false;}
+        try{return meta(c).edit().putString("snapshot",write(p)).putLong("savedAt",System.currentTimeMillis()).commit();}
+        catch(JSONException e){return false;}
     }
-    static boolean restore(Context c,SharedPreferences p){
+    static String write(SharedPreferences p)throws JSONException{
+        JSONObject root=new JSONObject();root.put("format",1);
+        JSONObject values=new JSONObject();
+        for(Map.Entry<String,?> e:p.getAll().entrySet()){
+            Object v=e.getValue();JSONObject item=new JSONObject();
+            if(v instanceof Set){
+                item.put("type","set");JSONArray a=new JSONArray();
+                for(Object s:(Set<?>)v)a.put(String.valueOf(s));item.put("value",a);
+            }else{
+                String type=v instanceof Boolean?"bool":v instanceof Integer?"int":v instanceof Long?"long":v instanceof Float?"float":"string";
+                item.put("type",type);item.put("value",v);
+            }
+            values.put(e.getKey(),item);
+        }
+        return root.put("values",values).toString();
+    }
+    static boolean restore(Context c,SharedPreferences p){return read(p,meta(c).getString("snapshot",""));}
+    /** Every setting and what it must be. A file can hold anything, and a wrong type would stop Home at every start. */
+    private static final Set<String> KNOWN=new HashSet<>(Arrays.asList("set important","set hiddenApps","set pauseApps",
+        "string shortcut0","string shortcut1","string shortcut2","string shortcut3","string date",
+        "bool initialized","bool setupSeen","bool selectedPausesOnly","bool showDots","bool showShortcuts","bool mediumWeight","bool reduceMotion","bool lightTheme",
+        "int backgroundColor","int textColor","int rowHeight","int iconSize","float fontScale","long appearanceRevision"));
+    /** Replaces the settings, or changes nothing and returns false when the text is not a settings file. */
+    static boolean read(SharedPreferences p,String text){
         try{
-            JSONObject root=new JSONObject(meta(c).getString("snapshot",""));
+            JSONObject root=new JSONObject(text);
             if(root.getInt("format")!=1)return false;
             JSONObject values=root.getJSONObject("values");
             long revision=p.getLong("appearanceRevision",0)+1;
@@ -53,20 +61,25 @@ final class BackupStore {
             Iterator<String> keys=values.keys();
             while(keys.hasNext()){
                 String key=keys.next();JSONObject item=values.getJSONObject(key);String type=item.getString("type");
+                if(!KNOWN.contains(type+" "+key))continue;
                 switch(type){
                     case "set": JSONArray a=item.getJSONArray("value");Set<String> set=new HashSet<>();
                         for(int i=0;i<a.length();i++)set.add(a.getString(i));edit.putStringSet(key,set);break;
                     case "bool":edit.putBoolean(key,item.getBoolean("value"));break;
-                    case "int":edit.putInt(key,item.getInt("value"));break;
+                    case "int":
+                        int n=item.getInt("value");
+                        // Sizes and colours outside what Appearance offers could leave nothing readable to put it right with.
+                        edit.putInt(key,key.equals("rowHeight")?Math.max(48,Math.min(64,n)):key.equals("iconSize")?Math.max(20,Math.min(32,n)):n|0xff000000);break;
                     case "long":edit.putLong(key,item.getLong("value"));break;
-                    case "float":edit.putFloat(key,(float)item.getDouble("value"));break;
+                    case "float":edit.putFloat(key,(float)Math.max(.9,Math.min(1.15,item.getDouble("value"))));break;
                     default:edit.putString(key,item.getString("value"));
                 }
             }
+            if(values.has("backgroundColor")&&values.has("textColor")&&!Look.readable(values.getJSONObject("backgroundColor").getInt("value"),values.getJSONObject("textColor").getInt("value")))return false;
             edit.putBoolean("setupSeen",true);
             edit.putLong("appearanceRevision",revision);
             return edit.commit();
-        }catch(Exception e){return false;}
+        }catch(JSONException e){return false;}
     }
     static String wallpaperDay(Context c){return meta(c).getString("wallpaperDay","");}
     static void wallpaperDay(Context c,String day){meta(c).edit().putString("wallpaperDay",day).commit();}

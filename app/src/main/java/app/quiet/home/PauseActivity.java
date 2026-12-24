@@ -8,6 +8,7 @@ import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import app.quiet.home.Apps.Entry;
 
 /** The stop before a distracting app: leaving is instant, continuing takes a breath. */
 public class PauseActivity extends QuietActivity {
@@ -20,19 +21,19 @@ public class PauseActivity extends QuietActivity {
         super.onCreate(b);
         // From the app list, or from a notification, which only knows its package.
         Entry app=find(getIntent().getStringExtra("app"));String pkg=getIntent().getStringExtra("package"),notice=getIntent().getStringExtra("notice");
-        for(Entry e:entries)if(app==null&&e.component.getPackageName().equals(pkg))app=e;
+        for(Entry e:apps())if(app==null&&e.shortcut==null&&e.component.getPackageName().equals(pkg))app=e;
         if(app==null){finish();return;}
-        Entry chosen=app;
+        Entry chosen=app;String shortcut=getIntent().getStringExtra("shortcut"),label=getIntent().getStringExtra("label");
         ScrollView sc=new ScrollView(this);sc.setFillViewport(true);
         LinearLayout p=page();sc.addView(p);setContentView(sc);
         p.addView(new View(this),new LinearLayout.LayoutParams(1,0,2));
         p.addView(title("What did you plan to do?",36),-1,-2);
-        TextView name=label("Opening "+app.title(),18,SUB);name.setPadding(0,dp(16),0,dp(24));p.addView(name,-1,-2);
+        TextView name=label("Opening "+app.title()+(label==null?"":" · "+label),18,SUB);name.setPadding(0,dp(16),0,dp(24));p.addView(name,-1,-2);
         p.addView(new View(this),new LinearLayout.LayoutParams(1,0,3));
         TextView back=label("Go back",18,BG);back.setBackgroundColor(TEXT);back.setGravity(Gravity.CENTER);
         back.setOnClickListener(v->finish());p.addView(back,-1,dp(56));
         go=label("",18,SUB);go.setGravity(Gravity.CENTER);
-        go.setOnClickListener(v->{if(notice==null||!NoticeService.open(this,notice))launch(chosen);finish();});p.addView(go,-1,dp(64));
+        go.setOnClickListener(v->{if(notice==null||!NoticeService.open(this,notice))launch(chosen,shortcut);finish();});p.addView(go,-1,dp(64));
     }
     private void count(int left){
         go.setEnabled(left==0);go.setTextColor(left==0?TEXT:SUB);

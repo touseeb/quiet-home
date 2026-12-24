@@ -4,25 +4,27 @@ A plain, text-only home screen for Android that makes the phone less tempting. I
 
 **Developed with [Claude](https://claude.com/claude-code).** Touseeb had the idea, sketched it, chose the features and reviewed each version. Claude wrote and tested the code. See [How it was made](#how-it-was-made).
 
-| Home | Apps | Pause | Panel |
+| Home | Apps | Hold an app | Pause |
 |---|---|---|---|
-| ![Home screen with the year as dots and days left](docs/images/home.png) | ![Text list of apps](docs/images/apps.png) | ![Pause page asking What did you plan to do?](docs/images/pause.png) | ![Quiet Home's notification panel](docs/images/panel.png) |
+| ![Home screen with the year as dots and days left](docs/images/home.png) | ![Text list of apps](docs/images/apps.png) | ![Menu for one app with its shortcuts and options](docs/images/hold.png) | ![Pause page asking What did you plan to do?](docs/images/pause.png) |
 
-| Lock screen | App switcher | Set up |
-|---|---|---|
-| ![Lock screen with year dots under the clock](docs/images/lock.png) | ![App switcher on a plain background](docs/images/switcher.png) | ![Setup page with on and off states](docs/images/setup.png) |
+| Panel | Lock screen | App switcher | Set up |
+|---|---|---|---|
+| ![Quiet Home's notification panel](docs/images/panel.png) | ![Lock screen with year dots under the clock](docs/images/lock.png) | ![App switcher on a plain background](docs/images/switcher.png) | ![Setup page with on and off states](docs/images/setup.png) |
 
 Screenshots are from an emulator with made-up messages.
 
 ## What it does
 
-- **Home:** the year as dots, the days left (in the year, or to a date you choose), and four shortcuts.
-- **Apps:** swipe up for a searchable text list that follows your finger. Important apps are bright and open at once. The rest are dimmed.
+- **Home:** the year as dots, the days left (in the year, or to a date you choose), and four shortcuts. The top line has the time, waiting important messages, Wi-Fi, mobile signal and battery. Double tap an empty part to lock the screen, or hold it for the settings.
+- **Apps:** swipe up for a text list that follows your finger. Important apps are bright and open at once. The rest are dimmed. Drag along the right edge to jump by letter. Work apps, and pages a browser adds to the home screen, are in the same list.
+- **Hold an app:** its own shortcuts, Add to Important, Hide from the list, App info and Uninstall.
+- **Search:** names that start with your letters come first, accents do not matter, and Enter opens the top one. Hidden apps show up only here.
 - **Pause:** opening a distracting app first asks "What did you plan to do?". Go back works immediately, Continue after 3 seconds.
 - **Notification panel:** swipe down in any app. Important apps come first and the rest are folded into one line. Opening a distracting app from here asks the same question. It also has Internet, Bluetooth, Flashlight and Do not disturb.
 - **Plain background:** a plain colour behind the app switcher, and the year as dots on the lock screen, with one more lit each day.
 - **Set up:** one page showing what is on and off, with links to Android's own dark mode and grey screen settings.
-- **Also:** screen time per app, adjustable colours, text and spacing, and a local backup of the app's settings.
+- **Also:** screen time per app, adjustable colours, text and spacing, and a backup of the app's settings, inside the app or as a file you keep.
 
 ## How it works
 
@@ -31,6 +33,8 @@ The app is plain Java using only Android's own APIs. There are no third-party li
 | Part | Files |
 |---|---|
 | Home and the sliding app list | `HomeActivity` |
+| The list of apps and the search order | `Apps`, `Search` |
+| "Add to home screen" from other apps | `PinActivity` |
 | The pause page | `PauseActivity` |
 | Shared look, status line and base screen | `Look`, `TopLine`, `QuietActivity` |
 | Notification panel and the drag that opens it | `Panel`, `Pull` |
@@ -46,15 +50,16 @@ The app is plain Java using only Android's own APIs. There are no third-party li
 
 ## Privacy
 
-Quiet Home has **no internet permission**, so it cannot send anything anywhere. Its settings stay in the app's private storage.
+Quiet Home has **no internet permission**, so it cannot send anything anywhere. Its settings stay in the app's private storage, unless you save them to a file yourself.
 
 | Access | Why | Needed? |
 |---|---|---|
 | Home app | To be the home screen | Yes |
 | Notifications | To list them in the panel. This includes private texts and login codes | For the panel |
-| Accessibility | To catch the swipe down in other apps. The service asks for no events and no window content, so it cannot read the screen | For the swipe in other apps |
+| Accessibility | To catch the swipe down in other apps, and to lock the screen after a double tap. The service asks for no events and no window content, so it cannot read the screen | For the swipe in other apps and the double tap |
 | Usage access | To show screen time | Optional |
 | Wallpaper | To set the plain background, only when you ask | Optional |
+| Uninstall | To open Android's own question when you choose Uninstall. Nothing is removed without your answer there | Optional |
 
 Everything can be switched off again in Android's settings.
 
@@ -75,10 +80,12 @@ The signing key is private and not in this repository. Your build is signed with
 
 ## Known limits
 
-- **Tested only on an emulator**, at a Galaxy A34's screen size. It has not been tested on a real phone or on Samsung's One UI.
+- **Tested only on an emulator** with Android 15, at a Galaxy A34's screen size. It has not been tested on a real phone or on Samsung's One UI.
 - Pop-up alerts, app switcher cards, the lock screen clock, and the volume and power menus stay the phone's own.
 - After you let go in the app switcher, the emulator shows a system grey instead of the plain background.
+- While a pop-up alert shows, Android draws its own top line over Quiet Home's for a few seconds.
 - In full-screen apps, taps on the very top edge do not reach the app.
+- Samsung's Secure Folder is not listed.
 - Android cannot tell an app which wallpaper is in use. You choose a copy of your current picture so it can be put back; otherwise only the phone's standard one can be restored.
 - Some banking apps may object to an accessibility service being on.
 
@@ -92,6 +99,7 @@ Quiet Home was made by describing what was wanted, trying it, and asking for cha
 2. **Prototypes.** Early AI-assisted versions added the dots, countdown, app list, pause, screen time and appearance settings.
 3. **Redesign, with Claude.** The home page, app list and pause were redesigned.
 4. **The whole interface, with Claude.** Touseeb tried it and found that the notification panel and app switcher background still looked like stock Android. Claude proposed a plan, Touseeb approved it, and Claude built the panel, plain background, setup page and matching motion.
+5. **A complete home app, with Claude.** Claude checked what was still missing, compared it with Android's guidelines and with what people ask of similar apps, and added it: the menu for each app, better search, the letter index, "Add to home screen", work apps, the signal signs and a settings file.
 
 Testing in the emulator turned up real bugs, which were fixed. Android won quick swipes in full-screen apps, and the swipe stopped working after the first unlock.
 

@@ -1,16 +1,36 @@
 <resources>
     <style name="QuietTheme" parent="android:style/Theme.Material.NoActionBar">
-        <item name="android:windowBackground">#222426</item>
-        <item name="android:statusBarColor">#222426</item>
-        <item name="android:navigationBarColor">#222426</item>
+        <item name="android:windowBackground">#202224</item>
+        <item name="android:colorBackground">#202224</item>
+        <item name="android:statusBarColor">#202224</item>
+        <item name="android:navigationBarColor">#202224</item>
         <item name="android:colorAccent">#D9DBD6</item>
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:windowActionModeOverlay">true</item>
         <item name="android:alertDialogTheme">@style/QuietDialog</item>
+        <item name="android:fastScrollThumbDrawable">@drawable/scroll_thumb</item>
+        <item name="android:fastScrollTrackDrawable">@android:color/transparent</item>
+        <item name="android:fastScrollPreviewBackgroundRight">@drawable/scroll_letter</item>
+        <item name="android:fastScrollPreviewBackgroundLeft">@drawable/scroll_letter</item>
+        <item name="android:fastScrollTextColor">#E1E2DE</item>
+    </style>
+    <!-- Only its dialog shows, over the app that asked. -->
+    <style name="QuietQuestion" parent="QuietTheme">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
     </style>
     <style name="QuietDialog" parent="android:style/Theme.Material.Dialog.Alert">
         <item name="android:windowBackground">@drawable/quiet_dialog</item>
+        <item name="android:colorBackground">#202224</item>
         <item name="android:colorAccent">#E1E2DE</item>
+        <item name="android:buttonBarButtonStyle">@style/QuietDialogButton</item>
+    </style>
+    <style name="QuietLightDialog" parent="android:style/Theme.Material.Light.Dialog.Alert">
+        <item name="android:windowBackground">@drawable/quiet_dialog</item>
+        <item name="android:colorBackground">#F0EEE7</item>
+        <item name="android:colorAccent">#242824</item>
         <item name="android:buttonBarButtonStyle">@style/QuietDialogButton</item>
     </style>
     <style name="QuietDialogButton" parent="android:style/Widget.Material.Button.Borderless.Colored">
@@ -18,8 +38,15 @@
     </style>
     <style name="QuietLight" parent="android:style/Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">#F0EEE7</item>
+        <item name="android:colorBackground">#F0EEE7</item>
         <item name="android:statusBarColor">#F0EEE7</item>
         <item name="android:navigationBarColor">#F0EEE7</item>
-        <item name="android:colorAccent">#46594C</item>
+        <item name="android:colorAccent">#242824</item>
+        <item name="android:alertDialogTheme">@style/QuietLightDialog</item>
+        <item name="android:fastScrollThumbDrawable">@drawable/scroll_thumb</item>
+        <item name="android:fastScrollTrackDrawable">@android:color/transparent</item>
+        <item name="android:fastScrollPreviewBackgroundRight">@drawable/scroll_letter</item>
+        <item name="android:fastScrollPreviewBackgroundLeft">@drawable/scroll_letter</item>
+        <item name="android:fastScrollTextColor">#242824</item>
     </style>
 </resources>

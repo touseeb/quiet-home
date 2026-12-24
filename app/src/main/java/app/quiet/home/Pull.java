@@ -11,7 +11,7 @@ final class Pull {
     private final Context context;
     private final Host host;
     private final int slop;
-    private Panel panel;
+    Panel panel;
     private VelocityTracker speed;
     private float x,y;
     private boolean dragging;

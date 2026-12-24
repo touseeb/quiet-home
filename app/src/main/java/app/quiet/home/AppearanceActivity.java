@@ -40,7 +40,8 @@ public class AppearanceActivity extends QuietActivity {
             new String[]{"Small","Standard","Large"},i->{icons=new int[]{20,26,32}[i];render();}));
         item("Reduce motion",motion?"On":"Off",()->choices("Reduce motion",
             new String[]{"On","Off"},i->{motion=i==0;render();}));
-        Button save=new Button(this);save.setText("Review and save");content.addView(save,-1,dp(52));
+        TextView save=label("Review and save",18,BG);save.setBackgroundColor(TEXT);save.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams under=new LinearLayout.LayoutParams(-1,dp(56));under.topMargin=dp(24);content.addView(save,under);
         save.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("Save appearance?")
             .setNegativeButton("Cancel",null).setPositiveButton("Save",(d,w)->{
                 long r=prefs.getLong("appearanceRevision",0)+1;
@@ -78,7 +79,7 @@ public class AppearanceActivity extends QuietActivity {
                     String bs=b.getText().toString().trim(),fs=f.getText().toString().trim();
                     if(!bs.matches("#[0-9a-fA-F]{6}")||!fs.matches("#[0-9a-fA-F]{6}"))throw new IllegalArgumentException();
                     int nb=Color.parseColor(bs),nf=Color.parseColor(fs);
-                    if(Math.abs(Color.luminance(nb)-Color.luminance(nf))<.25){
+                    if(!Look.readable(nb,nf)){
                         Toast.makeText(this,"Choose colors with more contrast",Toast.LENGTH_LONG).show();return;
                     }
                     bg=nb;fg=nf;render();

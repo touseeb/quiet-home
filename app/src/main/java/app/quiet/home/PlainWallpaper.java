@@ -21,8 +21,8 @@ final class PlainWallpaper {
         if(!dots)return b;
         Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
         int n=LocalDate.now().lengthOfYear(),day=LocalDate.now().getDayOfYear(),cols=25,rows=(n+cols-1)/cols;
-        // Below the clock, wherever the phone draws it, and above the buttons at the bottom.
-        float step=Math.min(w*.5f/cols,h*.14f/rows),x=(w-(cols-1)*step)/2,y=h*.7f;
+        // Fits between Android's large clock and its padlock. A phone maker's lock screen may differ.
+        float step=Math.min(w*.44f/cols,h*.14f/rows),x=(w-(cols-1)*step)/2,y=h*.68f;
         for(int i=0;i<n;i++){p.setColor(i<day?look.TEXT:look.DOT);canvas.drawCircle(x+i%cols*step,y+i/cols*step,step*.17f,p);}
         return b;
     }

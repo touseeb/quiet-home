@@ -18,7 +18,7 @@ import android.view.WindowManager.LayoutParams;
 import android.view.accessibility.AccessibilityEvent;
 
 /**
- * Catches the swipe from the top edge in every app, so it pulls down Quiet Home's panel.
+ * Catches the swipe from the top edge in every app, so it pulls down Quiet Home's panel, and locks the screen for Home.
  * It asks Android for no events and no window content: it cannot see what is on the screen.
  */
 public class PanelService extends AccessibilityService implements Pull.Host {
@@ -73,7 +73,7 @@ public class PanelService extends AccessibilityService implements Pull.Host {
             }
         };
         // A plain tap does nothing, as on any status bar; TalkBack opens the panel with a double tap.
-        strip.setContentDescription("Notifications");strip.setOnClickListener(v->pull.open());
+        strip.setDefaultFocusHighlightEnabled(false);strip.setContentDescription("Notifications");strip.setOnClickListener(v->pull.open());
         int top=getResources().getDimensionPixelSize(getResources().getIdentifier("status_bar_height","dimen","android"));
         // shortcut: full-screen apps lose taps on this strip too, because Android does not tell an overlay when the status bar hides.
         if(Build.VERSION.SDK_INT>=30)strip.setOnApplyWindowInsetsListener((v,i)->{
@@ -101,5 +101,7 @@ public class PanelService extends AccessibilityService implements Pull.Host {
     }
     @Override public void detach(Panel p){windows.removeViewImmediate(p);}
     private void closeStock(){if(Build.VERSION.SDK_INT>=31&&pull.isOpen())performGlobalAction(GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE);}
+    /** The same as the power button, so fingerprint and face unlock keep working. False when the service is off. */
+    static boolean lock(){return on!=null&&Build.VERSION.SDK_INT>=28&&on.performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN);}
     void stockPanel(){pull.close();performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS);}
 }

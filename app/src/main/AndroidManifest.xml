@@ -5,6 +5,8 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Android 15 gives this to the home app, so login codes are readable in the panel. -->
     <uses-permission android:name="android.permission.RECEIVE_SENSITIVE_NOTIFICATIONS" />
+    <!-- Only opens Android's own question; nothing is removed without your answer there. -->
+    <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
     <queries>
         <intent><action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" /></intent>
@@ -13,19 +15,28 @@
     </queries>
     <application android:icon="@mipmap/quiet_icon" android:roundIcon="@mipmap/quiet_icon" android:label="Quiet Home" android:theme="@style/QuietTheme"
         android:allowBackup="false" android:supportsRtl="true">
-        <activity android:name=".HomeActivity" android:exported="true" android:launchMode="singleTask">
+        <!-- Upright, as phones keep their home screen, also when you leave a film sideways. -->
+        <activity android:name=".HomeActivity" android:exported="true" android:launchMode="singleTask" android:taskAffinity=""
+            android:screenOrientation="nosensor" android:stateNotNeeded="true" android:clearTaskOnLaunch="true" android:resumeWhilePausing="true">
             <intent-filter><action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.HOME" />
                 <category android:name="android.intent.category.DEFAULT" /></intent-filter>
+        </activity>
+        <activity android:name=".PinActivity" android:theme="@style/QuietQuestion" android:exported="true" android:excludeFromRecents="true"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden">
+            <intent-filter><action android:name="android.content.pm.action.CONFIRM_PIN_SHORTCUT" /></intent-filter>
         </activity>
         <activity android:name=".AppearanceActivity" android:exported="false" />
         <activity android:name=".RecoveryActivity" android:exported="false" />
         <!-- Own task: opened from a notification, "Go back" returns to the app you were in. -->
         <activity android:name=".PauseActivity" android:taskAffinity=".pause" android:excludeFromRecents="true" android:exported="false" android:launchMode="singleTop" />
         <!-- Own task: sharing HomeActivity's affinity made the app icon bring the home screen forward. -->
-        <activity android:name=".SettingsActivity" android:taskAffinity=".settings" android:label="Quiet Home" android:exported="true">
+        <activity android:name=".SettingsActivity" android:taskAffinity=".settings" android:exported="true">
             <intent-filter><action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+            <!-- "Additional settings in the app" on Android's own App info page. -->
+            <intent-filter><action android:name="android.intent.action.APPLICATION_PREFERENCES" />
+                <category android:name="android.intent.category.DEFAULT" /></intent-filter>
         </activity>
         <service android:name=".PanelService" android:exported="true" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
             <intent-filter><action android:name="android.accessibilityservice.AccessibilityService" /></intent-filter>

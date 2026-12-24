@@ -24,6 +24,8 @@ final class Look {
         BG=prefs.getInt("backgroundColor",0xff202224);TEXT=prefs.getInt("textColor",0xffe1e2de);
         SUB=blend(BG,TEXT,.65f);LINE=blend(BG,TEXT,.16f);DOT=blend(BG,TEXT,.25f);
     }
+    /** Enough difference in brightness to read one on the other. */
+    static boolean readable(int a,int b){return Math.abs(Color.luminance(a|0xff000000)-Color.luminance(b|0xff000000))>=.25;}
     private static int blend(int a,int b,float amount){
         return Color.rgb((int)(Color.red(a)*(1-amount)+Color.red(b)*amount),
             (int)(Color.green(a)*(1-amount)+Color.green(b)*amount),

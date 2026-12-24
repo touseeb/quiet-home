@@ -45,7 +45,7 @@ final class Panel extends FrameLayout {
     private final Runnable gone;
     private final LinearLayout sheet,content,list,controls;
     private final ScrollView scroll;
-    private final TopLine topLine;
+    final TopLine topLine;
     private final Paint edgeLine=new Paint();
     private final Rect shown=new Rect();
     private final int slop;
@@ -94,7 +94,7 @@ final class Panel extends FrameLayout {
         edge(0);fill();
     }
     @Override protected void onAttachedToWindow(){
-        super.onAttachedToWindow();requestFocus();
+        super.onAttachedToWindow();requestFocus();requestApplyInsets();
         NoticeService.watch(refresh);if(torch!=null)camera.registerTorchCallback(torchState,getHandler());
     }
     @Override protected void onDetachedFromWindow(){
@@ -104,7 +104,7 @@ final class Panel extends FrameLayout {
         WindowInsets all=getRootWindowInsets();if(all==null)all=i;
         if(Build.VERSION.SDK_INT>=30){
             android.graphics.Insets bars=all.getInsetsIgnoringVisibility(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());
-            topLine.setMinimumHeight(Math.max(bars.top,look.dp(24)));sheet.setPadding(bars.left,0,bars.right,bars.bottom);
+            topLine.fit(bars.top,all.getDisplayCutout());sheet.setPadding(bars.left,0,bars.right,bars.bottom);
         }else sheet.setPadding(0,all.getSystemWindowInsetTop(),0,all.getSystemWindowInsetBottom());
         return i;
     }
@@ -230,10 +230,13 @@ final class Panel extends FrameLayout {
         LinearLayout foot=look.line();foot.setMinimumHeight(look.dp(56));
         TextView clear=look.label("Clear all",16,clearable?look.TEXT:look.DOT);clear.setMinHeight(look.dp(56));clear.setEnabled(clearable);
         clear.setOnClickListener(v->{NoticeService.on.cancelAllNotifications();settle(false,0);});
+        // With large text each takes a second line instead of running into the other.
+        int half=getResources().getDisplayMetrics().widthPixels/2-look.dp(24);clear.setMaxWidth(half);
         foot.addView(clear);foot.addView(new View(getContext()),new LinearLayout.LayoutParams(0,1,1));
         // Quick replies, music and brightness live there. Without the service that panel still opens by itself.
         if(PanelService.on!=null){
             TextView stock=look.label(Look.SAMSUNG?"Samsung panel":"Android panel",16,look.SUB);stock.setMinHeight(look.dp(56));
+            stock.setMaxWidth(half);stock.setGravity(Gravity.CENTER_VERTICAL|Gravity.END);
             stock.setOnClickListener(v->PanelService.on.stockPanel());foot.addView(stock);
         }
         controls.addView(foot,-1,-2);

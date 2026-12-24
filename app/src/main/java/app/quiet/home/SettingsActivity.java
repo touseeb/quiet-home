@@ -6,6 +6,7 @@ import android.os.Build;
 import android.app.usage.*;
 import android.content.ComponentName;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.graphics.*;
 import android.os.Bundle;
 import android.os.Process;
@@ -13,13 +14,13 @@ import android.provider.Settings;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.*;
+import app.quiet.home.Apps.Entry;
 import java.time.*;
 import java.util.*;
 
 public class SettingsActivity extends QuietActivity {
     private String screen="main";
     private LinearLayout content;
-    private final String[] kinds={"Camera","Phone","Messages","Calendar"};
     @Override public void onCreate(Bundle b){
         super.onCreate(b);
         boolean first=!prefs.getBoolean("setupSeen",false);
@@ -42,7 +43,7 @@ public class SettingsActivity extends QuietActivity {
                 .putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME,new ComponentName(this,NoticeService.class).flattenToString()));}
             catch(RuntimeException e){page(all);}
         });
-        step("Swipe down everywhere",PanelService.on!=null?"On":"Off","Opens Quiet Home’s panel from the top edge in every app. Choose "
+        step("Swipe down everywhere",PanelService.on!=null?"On":"Off","Opens Quiet Home’s panel from the top edge in every app. A double tap on an empty part of Home then locks the screen. Choose "
             +(Look.SAMSUNG?"Installed apps":"Downloaded apps")+", then "+name+". Your phone shows a strong warning for any switch of this kind; this one cannot read your screen.",
             ()->page(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
         step("Plain background",BackupStore.wallpaperChanged(this)?"On":"Off","Behind the app switcher and on the lock screen.",this::wallpaper);
@@ -118,43 +119,44 @@ public class SettingsActivity extends QuietActivity {
         TextView total=label(summary,30,TEXT);
         total.setOnClickListener(v->usage());content.addView(total,-1,dp(48));
         TextView details=label("View app usage  →",16,SUB);
-        details.setOnClickListener(v->usage());content.addView(details,-1,dp(42));rule(content);
+        details.setOnClickListener(v->usage());content.addView(details,-1,dp(48));rule(content);
         item("Set up","Home app, panel, background, dark and grey",()->setup());
         item("Appearance","Colors, typography, spacing and motion",()->startActivity(new Intent(this,AppearanceActivity.class)));
         item("Backup & restore","Restore settings or choose your previous home app",()->startActivity(new Intent(this,RecoveryActivity.class)));
-        item("Important apps","Choose apps that open immediately",()->importantDialog());
+        item("Important apps","Choose apps that open immediately",()->chooseApps("Important apps","important"));
+        item("Hidden apps",chosen("hiddenApps").isEmpty()?"None. Search finds them":chosen("hiddenApps").size()+" hidden. Search finds them",()->chooseApps("Hidden apps","hiddenApps"));
         item("App opening","Choose which apps ask before opening",()->pauseSettings());
         item("Overview","Show or hide year dots and shortcuts",()->overviewSettings());
         item("Shortcuts","Choose the four overview apps",()->shortcuts());
         item("Countdown","Choose or remove a date",()->date());
         item("Plain background","App switcher and lock screen",()->wallpaper());
-        content.addView(label("Changes require confirmation.",14,SUB),-1,dp(48));
+        TextView hints=label("In the list, hold an app for its menu. On Home, hold a shortcut to change it, or an empty part to come here.",14,SUB);
+        hints.setPadding(0,dp(16),0,0);content.addView(hints,-1,-2);
     }
-    private void confirm(String title,Runnable r){
-        new AlertDialog.Builder(this).setTitle(title).setMessage("Save this change?")
-            .setNegativeButton("Cancel",null).setPositiveButton("Confirm",(d,w)->r.run()).show();
-    }
+    private void confirm(String title,Runnable r){confirm(title,"Save this change?",r);}
     private void pauseSettings(){
         boolean selected=prefs.getBoolean("selectedPausesOnly",false);
         new AlertDialog.Builder(this).setTitle("Ask before opening")
             .setSingleChoiceItems(new String[]{"All but important","Only selected"},selected?1:0,(d,w)->{
                 d.dismiss();
-                if(w==1)selectPauseApps();
+                if(w==1)chooseApps("Apps to pause","pauseApps");
                 else confirm("Update app opening",()->prefs.edit().putBoolean("selectedPausesOnly",false).apply());
-            }).setNeutralButton("Select apps",(d,w)->selectPauseApps())
+            }).setNeutralButton("Select apps",(d,w)->chooseApps("Apps to pause","pauseApps"))
             .setNegativeButton("Cancel",null).show();
     }
-    private void selectPauseApps(){
-        Set<String> selected=new HashSet<>(prefs.getStringSet("pauseApps",Collections.emptySet()));
-        String[] names=new String[entries.size()];boolean[] checked=new boolean[entries.size()];
-        for(int i=0;i<entries.size();i++){names[i]=entries.get(i).title();checked[i]=selected.contains(entries.get(i).key());}
-        new AlertDialog.Builder(this).setTitle("Apps to pause")
-            .setMultiChoiceItems(names,checked,(d,w,c)->checked[w]=c)
+    private void chooseApps(String title,String set){
+        List<Entry> all=apps();String[] names=new String[all.size()];boolean[] on=new boolean[all.size()];
+        for(int i=0;i<names.length;i++){names[i]=all.get(i).title();on[i]=chosen(set).contains(all.get(i).key);}
+        new AlertDialog.Builder(this).setTitle(title)
+            .setMultiChoiceItems(names,on,(d,i,c)->on[i]=c)
             .setNegativeButton("Cancel",null).setPositiveButton("Review",(d,w)->{
                 Set<String> result=new HashSet<>();
-                for(int i=0;i<entries.size();i++)if(checked[i])result.add(entries.get(i).key());
-                confirm("Update selected apps",()->prefs.edit().putStringSet("pauseApps",result)
-                    .putBoolean("selectedPausesOnly",true).apply());
+                for(int i=0;i<names.length;i++)if(on[i])result.add(all.get(i).key);
+                confirm("Update "+title.toLowerCase(),()->{
+                    SharedPreferences.Editor e=prefs.edit().putStringSet(set,result);
+                    if(set.equals("pauseApps"))e.putBoolean("selectedPausesOnly",true);
+                    e.apply();main();
+                });
             }).show();
     }
     private void overviewSettings(){
@@ -165,27 +167,10 @@ public class SettingsActivity extends QuietActivity {
                 confirm("Update overview",()->prefs.edit().putBoolean("showDots",values[0])
                     .putBoolean("showShortcuts",values[1]).apply())).show();
     }
-    private void importantDialog(){
-        Set<String> selected=new HashSet<>(important());
-        String[] names=new String[entries.size()];boolean[] checked=new boolean[entries.size()];
-        for(int i=0;i<entries.size();i++){names[i]=entries.get(i).title();checked[i]=selected.contains(entries.get(i).key());}
-        new AlertDialog.Builder(this).setTitle("Important apps")
-            .setMultiChoiceItems(names,checked,(d,w,c)->checked[w]=c)
-            .setNegativeButton("Cancel",null).setPositiveButton("Review",(d,w)->{
-                Set<String> result=new HashSet<>();for(int i=0;i<entries.size();i++)if(checked[i])result.add(entries.get(i).key());
-                confirm("Update important apps",()->prefs.edit().putStringSet("important",result).apply());
-            }).show();
-    }
     private void shortcuts(){
         start("shortcuts");heading("Shortcuts",true);
-        for(int i=0;i<4;i++){final int index=i;Entry current=find(prefs.getString("shortcut"+i,""));
-            item(kinds[i],current==null?"Choose app":current.title(),()->pickShortcut(index));}
-    }
-    private void pickShortcut(int index){
-        String[] names=new String[entries.size()];for(int i=0;i<entries.size();i++)names[i]=entries.get(i).title();
-        new AlertDialog.Builder(this).setTitle("Choose "+kinds[index]).setItems(names,(d,w)->{
-            Entry e=entries.get(w);confirm("Set "+e.title(),()->{prefs.edit().putString("shortcut"+index,e.key()).apply();shortcuts();});
-        }).setNegativeButton("Cancel",null).show();
+        for(int i=0;i<4;i++){final int slot=i;Entry now=shortcut(i);
+            item(now==null?"Choose an app":now.title(),"Shortcut "+(i+1),()->pickShortcut(slot,this::shortcuts));}
     }
     private void date(){
         LocalDate now=LocalDate.now(),initial=now.plusDays(30);

@@ -1,0 +1,4 @@
+<!-- Half see-through, so it recedes on every background colour. Moved off the edge, where a swipe means Back. -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android" android:insetLeft="8dp" android:insetRight="8dp">
+    <shape><solid android:color="#80888888" /><corners android:radius="2dp" /><size android:width="4dp" android:height="56dp" /></shape>
+</inset>
