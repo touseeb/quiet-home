@@ -122,6 +122,11 @@ public class HomeActivity extends QuietActivity {
         list.setPadding(dp(24),0,dp(24),dp(16));list.setClipToPadding(false);
         list.setScrollBarStyle(View.SCROLLBARS_OUTSIDE_OVERLAY);list.setFastScrollEnabled(true);
         list.setAdapter(rows);
+        // Scrolling before a slide has begun means the letters took this touch, which they do anywhere on the right edge.
+        list.setOnScrollListener(new AbsListView.OnScrollListener(){
+            @Override public void onScrollStateChanged(AbsListView l,int state){if(state==SCROLL_STATE_TOUCH_SCROLL)maySlide=false;}
+            @Override public void onScroll(AbsListView l,int first,int seen,int all){}
+        });
         list.setOnItemClickListener((l,v,i,id)->open((Entry)rows.getItem(i)));
         list.setOnItemLongClickListener((l,v,i,id)->{held();menu((Entry)rows.getItem(i));return true;});
         body=new FrameLayout(this);body.addView(overview,-1,-1);body.addView(list,-1,-1);
@@ -167,10 +172,7 @@ public class HomeActivity extends QuietActivity {
         int a=e.getActionMasked();
         if(a==MotionEvent.ACTION_DOWN){
             downX=e.getX();downY=e.getY();sliding=false;
-            // At the top of the list the handle for its letters waits in this corner, and is dragged down too.
-            Rect area=new Rect();list.getGlobalVisibleRect(area);
-            boolean letters=page==1&&downX>area.right-dp(48)&&downY<area.top+dp(72);
-            maySlide=!ownPull.isOpen()&&query.isEmpty()&&!super.pullsFrom(e)&&!letters&&!current().canScrollVertically(page==0?1:-1);
+            maySlide=!ownPull.isOpen()&&query.isEmpty()&&!super.pullsFrom(e)&&!current().canScrollVertically(page==0?1:-1);
             if(speed!=null)speed.recycle();speed=VelocityTracker.obtain();
         }
         if(speed!=null)speed.addMovement(e);

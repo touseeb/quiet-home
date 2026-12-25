@@ -80,7 +80,8 @@ The signing key is private and not in this repository. Your build is signed with
 
 ## Known limits
 
-- **Tested only on an emulator** with Android 15, at a Galaxy A34's screen size. It has not been tested on a real phone or on Samsung's One UI.
+- **Tested mostly on an emulator** with Android 15, and briefly on a Samsung Galaxy A34 with Android 16 and One UI 8.5. No other phone has been tried.
+- With Android's three-button navigation, the open panel covers the buttons. Drag the panel up to close it.
 - Pop-up alerts, app switcher cards, the lock screen clock, and the volume and power menus stay the phone's own.
 - After you let go in the app switcher, the emulator shows a system grey instead of the plain background.
 - While a pop-up alert shows, Android draws its own top line over Quiet Home's for a few seconds.
